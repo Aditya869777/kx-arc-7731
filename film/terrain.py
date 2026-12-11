@@ -32,7 +32,7 @@ FAR = 1700.0           # the mesh reaches the horizon
 
 A = np.array([0.0, 0.0, PEAK])                 # the summit
 B = np.array([-64.0, -36.0, 0.0])              # the foot of the mountain, left
-C = np.array([98.0, -78.0, 0.0])               # out on the plain, right: the camera's station for the reveal
+C = np.array([-30.0, 122.0, 0.0])              # out on the plain, north: the sun behind the lens for the reveal
 
 
 def _cone(r):
@@ -60,7 +60,7 @@ def height(x, y):
     gully_band = smoothstep(CRATER_R + 2, CRATER_R + 14, r) * (1 - smoothstep(R_BASE * 0.85, R_BASE * 1.25, r))
     gullies = (np.abs(np.sin(ang * 19 + warp)) ** 0.6 - 0.62) * 3.8 * gully_band * (0.4 + r / R_BASE)
     # ridged spurs running down the flanks
-    spurs = (ridged(x / 38.0, y / 38.0, 0.0, 4, seed=11) - 0.45) * 8.5 * gully_band
+    spurs = (ridged(x / 60.0, y / 60.0, 0.0, 4, seed=11) - 0.45) * 4.5 * gully_band
     jag = 1.8 * fbm(x / 6.0, y / 6.0, 0.0, 3, seed=13) * np.exp(-((r - CRATER_R - 1.0) / 3.0) ** 2)
     # fine rock detail everywhere, stronger on the cone
     detail = 2.6 * fbm(x / 16.0, y / 16.0, 0.0, 6, seed=5) * (0.35 + 0.65 * clamp(cone / PEAK + 0.2))
@@ -236,10 +236,10 @@ def rock_material():
     lava = g.attr('lava')
     fu = g.attr('flowU')
     fv = g.attr('flowV')
-    flow = g.comb(g.sub(g.mul(fu, 0.22), g.mul(t, 0.35)), g.mul(fv, 1.6), g.mul(t, 0.05))
-    plates = g.voronoi(flow, scale=1.4, feature='DISTANCE_TO_EDGE', out='Distance')
+    flow = g.comb(g.sub(g.mul(fu, 0.45), g.mul(t, 0.6)), g.mul(fv, 1.2), g.mul(t, 0.03))
+    plates = g.voronoi(flow, scale=1.0, feature='DISTANCE_TO_EDGE', out='Distance')
     churn = g.noise(flow, scale=2.2, detail=5, rough=0.6, w=g.mul(t, 0.4))
-    seam = g.maprange(plates, 0.0, 0.12, 1.0, 0.0)
+    seam = g.maprange(plates, 0.0, 0.08, 1.0, 0.0)
     molten = g.add(g.mul(seam, 0.75), g.mul(g.maprange(churn, 0.45, 0.75, 0.0, 1.0), 0.45))
     core = g.maprange(g.math('ABSOLUTE', fv), 0.0, 0.55, 1.0, 0.25)
     temp = g.mul(g.mul(molten, core), lava)
@@ -280,7 +280,8 @@ def magma_material():
     bubbles = g.voronoi(p, scale=1.6, feature='F1', w=g.mul(t, 0.8), out='Distance')
     pop = g.maprange(bubbles, 0.0, 0.18, 1.0, 0.0)
     seam = g.maprange(plates, 0.0, 0.16, 1.0, 0.0)
-    surge = g.uniform(lambda f: 1.0 + 1.6 * float(bell(f, T['erupt'] - 6, 30)) + 0.8 * float(bell(f, T['rise'], 40)), 'surge')
+    surge = g.uniform(lambda f: (1.0 + 1.6 * float(bell(f, T['erupt'] - 6, 30)) + 0.8 * float(bell(f, T['rise'], 40)))
+                      * (1 - 0.6 * float(bell(f, (T['rim'] + 814) / 2, 22))), 'surge')
     temp = g.mul(g.add(g.add(g.mul(seam, 0.8), g.mul(boil, 0.5)), g.mul(pop, 0.5)), surge)
     col = g.ramp(g.mul(temp, 0.6), [(0.0, (0.05, 0.005, 0.0)), (0.25, (0.6, 0.04, 0.0)), (0.5, (1.0, 0.28, 0.02)),
                                     (0.75, (1.0, 0.62, 0.12)), (1.0, (1.0, 0.93, 0.7))])
@@ -354,24 +355,26 @@ def _ico():
 class Lights:
     def __init__(self, rivers):
         self.crater = kit.light('CraterGlow', 'POINT', 0, (1.0, 0.36, 0.08), 7.0, (0, 0, CRATER_FLOOR + 6))
-        self.crater_low = kit.light('CraterUnder', 'POINT', 0, (1.0, 0.25, 0.04), 4.0, (0, 0, CRATER_FLOOR + 1))
+        self.crater_low = kit.light('CraterUnder', 'POINT', 0, (1.0, 0.25, 0.04), 4.0, (0, 0, CRATER_FLOOR + 1), shadow=False)
         self.river = []
         for i, P in enumerate(rivers[:4]):
             k = min(len(P) - 1, max(3, len(P) // 4))
             p = P[k] + np.array([0, 0, 2.5])
-            self.river.append(kit.light(f'RiverGlow{i}', 'POINT', 0, (1.0, 0.3, 0.05), 3.0, tuple(p)))
-        self.cracks = kit.light('CrackGlow', 'POINT', 0, (1.0, 0.33, 0.06), 9.0, (C[0] - 18, C[1] + 14, 3.0))
+            self.river.append(kit.light(f'RiverGlow{i}', 'POINT', 0, (1.0, 0.3, 0.05), 3.0, tuple(p), shadow=False))
+        self.cracks = kit.light('CrackGlow', 'POINT', 0, (1.0, 0.33, 0.06), 9.0, (C[0] * 0.8, C[1] * 0.8, 3.0), shadow=False)
 
     def update(self, ctx):
         f = ctx.f
         fl = kit.flicker(f, 1, 0.8)
-        surge = 1 + 2.5 * float(bell(f, T['erupt'] - 4, 26)) + 1.2 * float(bell(f, T['rise'] + 10, 40))
+        # the closer the lens, the less light the crater may throw at it (or the rim burns out)
+        near = float(clamp((np.linalg.norm(ctx.cam_pos - np.array([0, 0, CRATER_FLOOR])) / 70.0) ** 2, 0.08, 1.0))
+        surge = (1 + 2.5 * float(bell(f, T['erupt'] - 4, 26)) + 1.2 * float(bell(f, T['rise'] + 10, 40))) * (1 - 0.55 * float(smoothstep(T['rise'] + 20, T['title'], f)))
         rumble = float(smoothstep(T['push'], T['erupt'], f))
-        self.crater.data.energy = 3.5e4 * (0.75 + 0.5 * fl) * surge * (1 + 0.6 * rumble)
-        self.crater_low.data.energy = 1.2e4 * (0.8 + 0.4 * kit.flicker(f, 7, 1.3)) * surge
+        self.crater.data.energy = 3.5e4 * (0.75 + 0.5 * fl) * surge * (1 + 0.6 * rumble) * near
+        self.crater_low.data.energy = 1.2e4 * (0.8 + 0.4 * kit.flicker(f, 7, 1.3)) * surge * near
         for i, L in enumerate(self.river):
             L.data.energy = 2.5e3 * (0.8 + 0.4 * kit.flicker(f, 11 + i, 0.6))
-        act4 = float(smoothstep(T['base'] - 30, T['base'], f))
+        act4 = float(smoothstep(T['base'] - 30, T['base'], f)) * (1 - 0.5 * float(smoothstep(T['back'], T['rise'], f)))
         self.cracks.data.energy = 9.0e3 * (0.7 + 0.5 * kit.flicker(f, 23, 0.5)) * (0.3 + 0.7 * act4)
 
 
@@ -446,7 +449,7 @@ def build_vents():
 
 # ============================================================================================ spatter cones on a fissure
 # A line of small cones on the south flank, each with a glowing throat: a flank fissure feeding the rivers.
-FISSURE = [(2.35, 0.42), (2.44, 0.47), (2.52, 0.53), (2.61, 0.58)]
+FISSURE = [(0.05, 0.42), (0.14, 0.47), (0.22, 0.53), (0.31, 0.58)]
 
 
 def spatter_cones(mat_rock, mat_glow):

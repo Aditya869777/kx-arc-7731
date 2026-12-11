@@ -110,7 +110,11 @@ def cloud_material(name, dims, coverage=0.62, density=0.07, cell=85.0, base_soft
         prof = g.mul(g.maprange(hz, 0.0, base_soft, 0.0, 1.0), g.maprange(hz, top_round * 0.5, 1.0, 1.0, 0.0))
     # coverage varies over the sky: banks, gaps, lone towers
     cov_n = g.noise(Pw, scale=1.0 / 700.0, detail=2, rough=0.5)
-    cov = g.mul(g.maprange(cov_n, 0.35, 0.65, coverage * 0.55, min(0.95, coverage * 1.35)), prof)
+    if profile == 'tower':
+        wall = g.maprange(g.vmath('LENGTH', g.comb(x, y, 0.0)), 0.12, 0.47, 1.0, 0.0)
+    else:
+        wall = g.maprange(g.math('MAXIMUM', g.math('ABSOLUTE', x), g.math('ABSOLUTE', y)), 0.3, 0.49, 1.0, 0.0)
+    cov = g.mul(g.mul(g.maprange(cov_n, 0.35, 0.65, coverage * 0.55, min(0.95, coverage * 1.35)), prof), wall)
     # billowy base shape
     cells = g.voronoi(Pw, scale=1.0 / cell, feature='F1', out='Distance')
     cells2 = g.voronoi(Pw, scale=2.3 / cell, feature='F1', out='Distance')
@@ -123,7 +127,7 @@ def cloud_material(name, dims, coverage=0.62, density=0.07, cell=85.0, base_soft
     fine = g.noise(Pw, scale=7.0 / cell, detail=8, rough=0.62, distortion=0.4)
     ero = g.mul(g.mul(fine, erosion), g.maprange(hz, 0.0, 0.6, 1.4, 0.7))
     dens = g.math('MAXIMUM', g.sub(base, g.mul(ero, g.sub(1.2, base))), 0.0)
-    dens = g.mul(dens, density)
+    dens = g.mul(g.mul(dens, g.maprange(wall, 0.0, 0.15, 0.0, 1.0)), density)
     # colour: white, a whisper of rose; the underside glows red near the volcano
     wx, wy, wz = g.sep(P)
     dist = g.vmath('LENGTH', g.comb(g.add(wx, g.uniform(lambda f: 0.0, 'cx')), wy, 0.0))
@@ -202,7 +206,8 @@ def plume_power(f):
     pre = 0.55 + 0.25 * float(smoothstep(T['push'], T['erupt'], f))
     burst = 1.3 * float(bell(f, T['erupt'] + 20, 40))
     after = 0.35 * float(smoothstep(T['erupt'], T['circle'], f))
-    return pre + burst + after
+    settle = 1.0 - 0.45 * float(smoothstep(T['back'], T['rise'] + 30, f))
+    return (pre + burst + after) * settle
 
 
 def plume_material():
@@ -234,11 +239,12 @@ def plume_material():
     dens = g.mul(dens, g.mul(power, 0.16))
     # magma light from below, and the flash of lightning inside
     glow_h = g.maprange(zw, terrain.CRATER_FLOOR, terrain.CRATER_FLOOR + 45, 1.0, 0.0)
-    glow = g.mul(g.mul(glow_h, glow_h), g.mul(power, 9.0))
+    calm = g.uniform(lambda f: 1.0 - 0.7 * float(smoothstep(T['back'], T['rise'] + 20, f)), 'calm')
+    glow = g.mul(g.mul(g.mul(glow_h, glow_h), g.mul(power, 9.0)), calm)
     flash = g.uniform(lambda f: LIGHTNING.flash(f), 'flash')
     fpos = g.uniform3(lambda f: LIGHTNING.flash_pos(f), 'flash_pos')
     fd = g.vmath('DISTANCE', g.comb(x, y, zw), fpos)
-    fl = g.mul(g.maprange(fd, 0.0, 70.0, 1.0, 0.0), g.mul(flash, 30.0))
+    fl = g.mul(g.maprange(fd, 0.0, 60.0, 1.0, 0.0), g.mul(flash, 7.0))
     em = g.mul(dens, g.add(glow, fl))
     emc = g.mix(g.math('MINIMUM', g.mul(fl, 0.2), 1.0), (1.0, 0.27, 0.05), (0.72, 0.78, 1.0))
     vol = g.node('ShaderNodeVolumePrincipled', Color=(0.09, 0.08, 0.075), Density=dens, Anisotropy=0.15,
@@ -332,7 +338,7 @@ class Lightning:
         V, F, UV = kit.streaks(np.vstack(P0), np.vstack(P1), np.concatenate(Wd), ctx.cam_pos)
         self.slot.set(V, F, uv=UV, attrs={'glow': np.repeat(np.concatenate(G), 4)})
         self.light.location = tuple(main[len(main) // 2])
-        self.light.data.energy = 2.5e6 * fl
+        self.light.data.energy = 4.0e5 * fl
 
 
 LIGHTNING = None

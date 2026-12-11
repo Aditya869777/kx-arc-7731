@@ -201,8 +201,8 @@ def ground_vents():
         g = kit.rng('ground_vents')
         pts = []
         for i in range(14):
-            x = terrain.C[0] - 6 + g.normal(0, 16)
-            y = terrain.C[1] + 22 + g.normal(0, 16)
+            x = terrain.C[0] * 0.62 + g.normal(0, 12)
+            y = terrain.C[1] * 0.62 + g.normal(0, 12)
             pts.append([x, y, float(terrain.height(x, y)) + 0.2])
         GROUND_VENTS = np.array(pts)
     return GROUND_VENTS
@@ -442,11 +442,12 @@ class Fire:
             smoke_burst=Emitter('smoke_burst', 8, 8, e - 2, e + 60, (60, 120), spawn_smoke_burst, drag=0.03, gravity=0.004,
                                 swirl=1.2),
             dust_ring=Emitter('dust_ring', 9, 60, e + 1, e + 5, (40, 70), spawn_dust_ring, drag=0.045, gravity=0.002, swirl=0.8),
-            crater_sparks=Emitter('crater_sparks', 10, 18, 1, END, (20, 40), spawn_crater_sparks, drag=0.02, gravity=-0.02),
+            crater_sparks=Emitter('crater_sparks', 10, 18, 1, END, (20, 40), spawn_crater_sparks, drag=0.02, gravity=-0.02,
+                                  accept=lambda b: float(1 - 0.75 * bell(b, (T['rim'] + T['back']) / 2, 30) - 0.6 * smoothstep(T['rise'], T['title'], b))),
             crater_flames=Emitter('crater_flames', 11, 6, 1, END, (16, 30), spawn_crater_sparks, drag=0.05, gravity=0.006,
-                                  swirl=0.5, accept=lambda b: float(1 - 0.85 * smoothstep(T['back'] - 10, T['rise'], b))),
-            ground_sparks=Emitter('ground_sparks', 12, 25, T['base'] - 20, END, (18, 40), spawn_ground_sparks, drag=0.02,
-                                  gravity=-0.02, swirl=0.15),
+                                  swirl=0.5, accept=lambda b: float(max(0.0, 1 - smoothstep(T['back'] - 10, T['rise'], b) - 0.8 * bell(b, T['rim'] + 10, 30)))),
+            ground_sparks=Emitter('ground_sparks', 12, 12, T['base'] - 20, END, (18, 34), spawn_ground_sparks, drag=0.03,
+                                  gravity=-0.02, swirl=0.15, accept=lambda b: float(1 - 0.7 * smoothstep(T['back'], T['rise'], b))),
             drips=Emitter('drips', 13, 5, T['rise'] + 4, END, (25, 40), spawn_drips, gravity=-0.012,
                           accept=lambda b: float(1 - smoothstep(T['title'], T['end'], b) * 0.7)),
             jh_sparks=Emitter('jh_sparks', 14, 40, T['rise'], END, (15, 35), spawn_jhumka_sparks, drag=0.05, gravity=-0.008,
@@ -463,10 +464,10 @@ class Fire:
         self.sparks = Layer('Sparks', spark_material())
         self.embers = Layer('Embers', ember_material())
         self.bombs = kit.MeshSlot('LavaBombs', [bomb_material()], smooth=False, shadow=False)
-        self.flash = kit.light('EruptFlash', 'POINT', 0, (1.0, 0.45, 0.12), 12.0, (0, 0, terrain.CRATER_FLOOR + 10))
+        self.flash = kit.light('EruptFlash', 'POINT', 0, (1.0, 0.45, 0.12), 12.0, (0, 0, terrain.CRATER_FLOOR + 10), shadow=False)
         # light that the fire itself throws: along the breath stream, over the fountain, under the newborn jhumka
         self.breath_light = kit.light('BreathLight', 'POINT', 0, (1.0, 0.5, 0.14), 6.0, (0, 0, -500), shadow=False)
-        self.fountain_light = kit.light('FountainLight', 'POINT', 0, (1.0, 0.4, 0.1), 10.0, (0, 0, terrain.CRATER_FLOOR + 25))
+        self.fountain_light = kit.light('FountainLight', 'POINT', 0, (1.0, 0.4, 0.1), 10.0, (0, 0, terrain.CRATER_FLOOR + 25), shadow=False)
         self.jh_light = kit.light('DripLight', 'POINT', 0, (1.0, 0.42, 0.1), 4.0, (0, 0, -500), shadow=False)
         log('fire: 15 emitters')
 
@@ -535,13 +536,13 @@ class Fire:
         # sparks: streaks along their velocity
         keys = ('body_sparks', 'breath_sparks', 'fountain', 'crater_sparks', 'ground_sparks', 'jh_sparks', 'drips', 'bombs')
         sp = [S[k] for k in keys]
-        widths = {'body_sparks': 0.09, 'breath_sparks': 0.11, 'fountain': 0.13, 'crater_sparks': 0.1, 'ground_sparks': 0.06,
+        widths = {'body_sparks': 0.09, 'breath_sparks': 0.11, 'fountain': 0.13, 'crater_sparks': 0.1, 'ground_sparks': 0.045,
                   'jh_sparks': 0.05, 'drips': 0.12, 'bombs': 0.45}
         P0, P1, Wd, H = [], [], [], []
         for key, s in zip(keys, sp):
             if s is None:
                 continue
-            tail = {'drips': 1.2, 'bombs': 4.0}.get(key, 2.2)
+            tail = {'drips': 1.2, 'bombs': 4.0, 'ground_sparks': 1.2, 'crater_sparks': 1.5}.get(key, 2.2)
             P1.append(s['P'])
             P0.append(s['P'] - s['V'] * tail)
             Wd.append(widths[key] * (1.0 - 0.6 * s['age']) * (0.6 + 0.8 * s['r'][5]))

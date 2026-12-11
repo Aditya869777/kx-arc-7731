@@ -441,8 +441,8 @@ class Dragon:
         self.flame = kit.MeshSlot('DragonFlames', [strand_material('DragonMane', 9.0, 0.85)], smooth=False, shadow=False)
         self.whisk = kit.MeshSlot('DragonWhiskers', [strand_material('DragonWhisker', 14.0, 1.0)], smooth=True, shadow=False)
         self.throat = kit.MeshSlot('DragonThroat', [throat_material()], smooth=True, shadow=False)
-        self.glow = [kit.light(f'DragonGlow{i}', 'POINT', 0, (1.0, 0.38, 0.08), 3.0, (0, 0, -500)) for i in range(3)]
-        self.mouth_light = kit.light('MouthGlow', 'POINT', 0, (1.0, 0.5, 0.12), 1.0, (0, 0, -500))
+        self.glow = [kit.light(f'DragonGlow{i}', 'POINT', 0, (1.0, 0.38, 0.08), 3.0, (0, 0, -500), shadow=False) for i in range(3)]
+        self.mouth_light = kit.light('MouthGlow', 'POINT', 0, (1.0, 0.5, 0.12), 1.0, (0, 0, -500), shadow=False)
         self.head_loops = head_loops()
         self.eye_geo = eye_spheres()
         self.horn_geo = horns()
@@ -533,8 +533,8 @@ class Dragon:
         fl = fire_level(f)
         for i, L in enumerate(self.glow):
             k = [8, 40, 90][i]
-            L.location = tuple(S[k] - Bn[k] * 2.0)
-            L.data.energy = 8.0e3 * fl * (1 - 0.25 * i)
+            L.location = tuple(S[k] - Bn[k] * (float(radius(k / (RINGS - 1))) + 7.0))
+            L.data.energy = 6.0e3 * fl * (1 - 0.25 * i)
         m, d, _ = mouth(f, ctx.cam_pos)
         self.mouth_light.location = tuple(m + d * 2.0)
         self.mouth_light.data.energy = 2.2e4 * roar(f)

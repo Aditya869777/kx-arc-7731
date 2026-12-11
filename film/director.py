@@ -94,18 +94,18 @@ SHOTS = [
     (590, np.array([-27.0, -70.0, 50.0]), dragon_head, 22, -2.0),
     (T['sky'], np.array([-26.5, -69.0, 49.5]), dragon_or_sun, 22, -1.0),     # up, after it: the sun
     (T['sky_end'], np.array([-25.0, -67.0, 48.0]), dragon_or_sun, 24, 0.0),
-    (690, np.array([22.0, -70.0, 22.0]), np.array([0.0, 0.0, 40.0]), 24, 1.5),
+    (690, np.array([-92.0, 10.0, 30.0]), np.array([0.0, 0.0, 40.0]), 24, 1.5),
     (T['base'], ground(C[0] + 2.0, C[1] - 4.0, 4.5), np.array([0.0, 0.0, 40.0]), 24, 0.5),    # down at C
     (T['flank'], flank(0.08, 8.0), np.array([0.0, 0.0, 46.0]), 22, 0.0),                     # C -> A up the slope
     (760, flank(0.38, 8.0), np.array([0.0, 0.0, 48.0]), 22, -1.0),
     (785, flank(0.72, 8.5), np.array([0.0, 0.0, 49.0]), 22, -1.5),
     (T['rim'], flank(0.9, 10.0), np.array([0.0, 0.0, 34.0]), 22, -1.0),                      # over the rim
-    (814, flank(0.97, 9.0), np.array([0.0, 0.0, terrain.CRATER_FLOOR]), 20, 0.0),           # into the mouth
+    (814, flank(0.97, 15.0), np.array([0.0, 0.0, terrain.CRATER_FLOOR]), 22, 0.0),          # into the mouth
     (821, flank(0.5, 26.0), np.array([0.0, 0.0, JH_BASE - 4]), 30, 0.0),                    # the whip back, high over the slope
     (T['back'], ground(C[0] + 2.0, C[1] - 2.0, 7.0), np.array([0.0, 0.0, JH_BASE - 8]), 40, 0.0),   # pulled back to C
     (T['rise'], ground(C[0] + 1.0, C[1] - 1.5, 7.4), np.array([0.0, 0.0, JH_BASE - 7]), 42, 0.0),
-    (T['title'], ground(C[0] - 1.5, C[1] + 0.5, 7.8), np.array([0.0, 0.0, JH_BASE - 6]), 46, 0.0),
-    (END, ground(C[0] - 3.0, C[1] + 2.0, 8.0), np.array([0.0, 0.0, JH_BASE - 5.5]), 49, 0.0),
+    (T['title'], ground(C[0] - 1.5, C[1] + 0.5, 7.8), np.array([0.0, 0.0, JH_BASE - 5]), 52, 0.0),
+    (END, ground(C[0] - 3.0, C[1] + 2.0, 8.0), np.array([0.0, 0.0, JH_BASE - 4.5]), 56, 0.0),
 ]
 _F = np.array([s[0] for s in SHOTS], dtype=np.float64)
 _POS = kit.Track([(s[0], s[1]) for s in SHOTS])
@@ -173,6 +173,23 @@ def focus_at(f, cam):
     return float(np.linalg.norm(A - cam)), 11.0
 
 
+# the camera's exposure, like a cinematographer riding the iris: down for the blast, the close pass and the
+# mouth of the volcano; up a touch under the dark ash; settled for the product
+_EXPO = kit.Track([(1, 0.0), (T['dive'], 0.0), (T['under'], -0.3), (T['push'], -0.4), (T['erupt'] - 2, -0.5),
+                   (T['erupt'] + 8, -1.4), (T['climb'], -1.0), (T['circle'], -0.8), (T['toward'], -0.9),
+                   (T['pass_'], -1.5), (T['sky'], -1.4), (T['sky_end'], -1.0), (T['base'], -0.7), (T['flank'], -0.8),
+                   (T['rim'], -2.0), (814, -2.4), (T['back'], -1.0), (T['rise'], -1.2), (T['title'], -1.35), (END, -1.4)])
+
+
+def exposure_at(f):
+    return float(os.environ.get('FILM_EXPOSURE_OFFSET', '-0.5')) + float(_EXPO(f))
+
+
+def unexposed(f, at=0.0):
+    """Brightness that cancels the exposure ride: the product and the words keep their true values."""
+    return 2.0 ** (-(exposure_at(f) - at))
+
+
 class Camera:
     def __init__(self):
         cd = bpy.data.cameras.new('Lens')
@@ -205,6 +222,7 @@ class Camera:
         cd.dof.aperture_fstop = fstop
         ctx.cam_pos, ctx.cam_fwd, ctx.cam_up, ctx.cam_right = kit.basis_from_matrix(m)
         ctx.lens = lens
+        bpy.context.scene.view_settings.exposure = exposure_at(f)
 
 
 # ============================================================================================ the jhumka
@@ -234,7 +252,7 @@ class Jhumka:
         # the photo is self-lit (it is already lit in the studio) but takes a warm kiss from the fire around it
         base = g.mix(g.mul(heat, 0.85), col, glow)
         warm = g.mix(0.18, base, (1.0, 0.55, 0.25), blend='MULTIPLY')
-        em = g.emission(warm, g.add(0.95, g.mul(heat, 5.0)))
+        em = g.emission(warm, g.add(g.uniform(lambda f: 0.95 * unexposed(f), 'expo'), g.mul(heat, 5.0)))
         g.surface(g.over(alpha, em))
         self.mat = m
         me = bpy.data.meshes.new('JhumkaCard')
@@ -272,7 +290,7 @@ class Jhumka:
         """1 = white hot out of the magma, cooling over two seconds to a warm afterglow."""
         if f < RISE[0]:
             return 1.0
-        return float(0.08 + 0.92 * math.exp(-(f - RISE[0]) / 34.0))
+        return float(0.03 + 0.97 * math.exp(-(f - RISE[0]) / 22.0))
 
     @staticmethod
     def rise(f):
@@ -329,6 +347,20 @@ class Title:
         self.rig = kit.link(bpy.data.objects.new('TitleRig', None))
         self.rig.parent = camera.ob
         self.objs = []
+        sm, sg = kit.material('TitleScrim', blended=True)
+        suv = sg.out(sg.node('ShaderNodeUVMap'), 'UV')
+        sx, sy, sz = sg.sep(suv)
+        shade = sg.mul(sg.maprange(sy, 1.0, 0.25, 0.0, 0.62), sg.uniform(lambda f: float(smoothstep(TITLE_IN - 6, TITLE_IN + 12, f)), 'scrim'))
+        sg.surface(sg.over(shade, sg.emission((0.0, 0.0, 0.0), 0.0)))
+        sme = bpy.data.meshes.new('TitleScrim')
+        sme.from_pydata([(-0.8, -1.02, -0.01), (0.8, -1.02, -0.01), (0.8, -0.38, -0.01), (-0.8, -0.38, -0.01)], [], [(0, 1, 2, 3)])
+        suvl = sme.uv_layers.new(name='UVMap')
+        suvl.data.foreach_set('uv', [0, 0, 1, 0, 1, 1, 0, 1])
+        sme.materials.append(sm)
+        sme.update()
+        self.scrim = kit.link(bpy.data.objects.new('TitleScrim', sme))
+        self.scrim.parent = self.rig
+        self.scrim.visible_shadow = False
         for i, (text, y, size) in enumerate(LINES):
             m, g = kit.material(f'TitleLine{i}', blended=True)
             co = g.coords('Object')
@@ -342,7 +374,7 @@ class Title:
             gold = g.mix(grad, (1.0, 0.62, 0.28), (1.0, 0.9, 0.65))
             col = g.mix(front, gold, (1.0, 0.98, 0.9))
             a = g.mul(shown, g.uniform(lambda f, i=i: self.alpha(f, i), f'alpha{i}'))
-            g.surface(g.over(a, g.emission(col, g.add(2.2, g.mul(front, 6.0)))))
+            g.surface(g.over(a, g.emission(col, g.mul(g.add(2.2, g.mul(front, 6.0)), g.uniform(lambda f: unexposed(f, -0.9), f'texpo{i}')))))
             cu = bpy.data.curves.new(f'TitleText{i}', 'FONT')
             cu.body = text
             cu.align_x = 'CENTER'
@@ -404,8 +436,9 @@ def setup_render(pct=None, samples=None):
         r.threads = threads
     ee = sc.eevee
     for a, v in (('taa_render_samples', int(samples or os.environ.get('FILM_SAMPLES', 24))),
-                 ('use_shadows', True), ('use_volumetric_shadows', True), ('volumetric_tile_size', '4'),
-                 ('volumetric_samples', 64), ('volumetric_start', 0.5), ('volumetric_end', 2600.0),
+                 ('use_shadows', True), ('use_volumetric_shadows', True),
+                 ('volumetric_tile_size', os.environ.get('FILM_VOL_TILE', '4' if int(pct or os.environ.get('FILM_PCT', 100)) <= 50 else '8')),
+                 ('volumetric_samples', 48), ('shadow_pool_size', '1024'), ('volumetric_start', 0.5), ('volumetric_end', 2600.0),
                  ('volumetric_sample_distribution', 0.92), ('volumetric_light_clamp', 0.0), ('volumetric_ray_depth', 8),
                  ('use_raytracing', False), ('shadow_ray_count', 1), ('shadow_step_count', 6), ('use_gtao', True),
                  ('gtao_distance', 2.0), ('use_bloom', True), ('bloom_intensity', 0.08)):
