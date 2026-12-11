@@ -178,7 +178,7 @@ def focus_at(f, cam):
 _EXPO = kit.Track([(1, 0.0), (T['dive'], 0.0), (T['under'], -0.3), (T['push'], -0.4), (T['erupt'] - 2, -0.5),
                    (T['erupt'] + 8, -1.4), (T['climb'], -1.0), (T['circle'], -0.8), (T['toward'], -0.9),
                    (T['pass_'], -1.5), (T['sky'], -1.4), (T['sky_end'], -1.0), (T['base'], -0.7), (T['flank'], -0.8),
-                   (T['rim'], -2.0), (814, -2.4), (T['back'], -1.0), (T['rise'], -1.2), (T['title'], -1.35), (END, -1.4)])
+                   (T['rim'], -2.0), (814, -2.4), (T['back'], -1.0), (T['rise'], -1.3), (T['rise'] + 24, -1.7), (T['title'], -1.95), (END, -2.0)])
 
 
 def exposure_at(f):

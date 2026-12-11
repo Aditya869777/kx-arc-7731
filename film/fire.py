@@ -338,7 +338,7 @@ def steam_material():
     d = g.vmath('LENGTH', g.comb(g.sub(ux, 0.5), g.sub(uy, 0.5), 0.0))
     n = g.noise(g.comb(g.add(ux, rnd), uy, 0.0), scale=3.0, detail=5)
     shape = g.maprange(g.add(d, g.mul(g.sub(n, 0.5), 0.5)), 0.5, 0.1, 0.0, 1.0)
-    a = g.mul(g.mul(shape, g.maprange(age, 0.0, 0.2, 0.0, 1.0)), g.mul(g.sub(1.0, age), 0.35))
+    a = g.mul(g.mul(shape, g.maprange(age, 0.0, 0.2, 0.0, 1.0)), g.mul(g.sub(1.0, age), 0.12))
     g.surface(g.over(a, g.node('ShaderNodeBsdfDiffuse', Color=(0.85, 0.82, 0.8))))
     return m
 
@@ -450,7 +450,7 @@ class Fire:
                                   gravity=-0.02, swirl=0.15, accept=lambda b: float(1 - 0.7 * smoothstep(T['back'], T['rise'], b))),
             drips=Emitter('drips', 13, 5, T['rise'] + 4, END, (25, 40), spawn_drips, gravity=-0.012,
                           accept=lambda b: float(1 - smoothstep(T['title'], T['end'], b) * 0.7)),
-            jh_sparks=Emitter('jh_sparks', 14, 40, T['rise'], END, (15, 35), spawn_jhumka_sparks, drag=0.05, gravity=-0.008,
+            jh_sparks=Emitter('jh_sparks', 14, 26, T['rise'], END, (15, 35), spawn_jhumka_sparks, drag=0.05, gravity=-0.008,
                               accept=lambda b: float(1 - 0.75 * smoothstep(T['rise'] + 30, T['end'], b))),
             steam=Emitter('steam', 15, 3, T['rise'] + 20, END, (40, 70), spawn_steam, drag=0.02, gravity=0.002, swirl=0.4),
             pyro=Emitter('pyro', 16, 10, e + 6, e + 70, (50, 90), spawn_pyro, drag=0.025, gravity=0.0, swirl=1.4),
@@ -528,7 +528,7 @@ class Fire:
         # steam off the cooling jhumka
         if S['steam'] is not None:
             s = S['steam']
-            self.steam.sprites(ctx, s['P'], (2.0 + 6.0 * s['age']) * (0.7 + 0.6 * s['r'][4]),
+            self.steam.sprites(ctx, s['P'] - np.array([0.0, 0.0, 4.0]), (1.5 + 4.0 * s['age']) * (0.7 + 0.6 * s['r'][4]),
                                {'age': s['age'], 'rnd': s['rnd']}, rot=s['rnd'] * 6.28, sort=True)
         else:
             self.steam.slot.clear()
@@ -578,13 +578,13 @@ class Fire:
     def _fire_lights(self, S):
         """Place each fire light at the centroid of the particles that make it, as bright as there are many."""
         for light, keys, per in ((self.breath_light, ('breath',), 300.0), (self.fountain_light, ('fountain', 'bombs'), 120.0),
-                                 (self.jh_light, ('drips', 'jh_sparks'), 250.0)):
+                                 (self.jh_light, ('drips', 'jh_sparks'), 22.0)):
             pts = [S[k]['P'] for k in keys if S[k] is not None]
             if not pts:
                 light.data.energy = 0
                 continue
             P = np.concatenate(pts)
-            light.location = tuple(P.mean(0))
+            light.location = tuple(P.mean(0) - (np.array([0.0, 0.0, 9.0]) if light is self.jh_light else 0.0))
             light.data.energy = per * min(len(P), 400)
 
     def report(self):
