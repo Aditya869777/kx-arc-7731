@@ -1,0 +1,24 @@
+name: bench
+on: workflow_dispatch
+jobs:
+  bench:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        engine: [eevee, cycles]
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libegl1 libgl1 libgl1-mesa-dri libegl-mesa0 libxi6 libxxf86vm1 libxfixes3 libxrender1 libxkbcommon0 libsm6 libice6 > /dev/null
+          nproc; free -g
+          curl -sL -o b.tar.xz https://mirrors.ocf.berkeley.edu/blender/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz
+          mkdir bl && tar -xf b.tar.xz -C bl --strip-components=1
+      - name: render
+        run: |
+          export FILM_ROOT="$GITHUB_WORKSPACE"
+          xvfb-run -a -s "-screen 0 1920x1080x24" ./bl/blender -b --factory-startup --python film/bench_scene.py --python film/bench.py -- ${{ matrix.engine }} 2>&1 | grep -E "BENCH|Error|error|Traceback|GPU|OpenGL" | head -40
+      - uses: actions/upload-artifact@v4
+        with: { name: "bench-${{ matrix.engine }}", path: /tmp/out_*.png, retention-days: 2 }
