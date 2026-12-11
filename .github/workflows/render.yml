@@ -1,0 +1,87 @@
+name: render
+on:
+  workflow_dispatch:
+    inputs:
+      pct: { description: 'resolution percent of 1080x1920', default: '75' }
+      samples: { description: 'EEVEE samples', default: '24' }
+      chunk: { description: 'frames per machine', default: '24' }
+      first: { default: '1' }
+      last: { default: '960' }
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - id: m
+        run: |
+          python3 - <<'EOF' >> "$GITHUB_OUTPUT"
+          import json
+          a, b, c = int('${{ inputs.first }}'), int('${{ inputs.last }}'), int('${{ inputs.chunk }}')
+          inc = [{'f0': s, 'f1': min(b, s + c - 1)} for s in range(a, b + 1, c)]
+          print('matrix=' + json.dumps({'include': inc}))
+          EOF
+
+  chunk:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libegl1 libgl1 libgl1-mesa-dri libegl-mesa0 libxi6 libxxf86vm1 libxfixes3 \
+            libxrender1 libxkbcommon0 libsm6 libice6 ffmpeg > /dev/null
+          curl -sL -o b.tar.xz https://mirrors.ocf.berkeley.edu/blender/release/Blender5.3/blender-5.3.0-linux-x64.tar.xz
+          mkdir bl && tar -xf b.tar.xz -C bl --strip-components=1
+      - name: render
+        env:
+          FILM_PCT: ${{ inputs.pct }}
+          FILM_SAMPLES: ${{ inputs.samples }}
+        run: |
+          export FILM_ROOT="$GITHUB_WORKSPACE"
+          xvfb-run -a -s "-screen 0 1920x1080x24" ./bl/blender -b --factory-startup --python film/director.py -- range ${{ matrix.f0 }} ${{ matrix.f1 }} 2>&1 \
+            | grep -E --line-buffered "\[film\]|Error|error|Traceback" | cut -c1-400
+          ls out/frames | wc -l
+      - name: encode
+        run: |
+          N=$(printf "%04d" ${{ matrix.f0 }})
+          ffmpeg -v error -y -framerate 24 -start_number ${{ matrix.f0 }} -i out/frames/f_%04d.png \
+            -c:v libx264 -preset slow -crf 10 -pix_fmt yuv420p "c_$N.mp4"
+          cp out/film.log "log_$N.txt"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: c_${{ matrix.f0 }}
+          path: |
+            c_*.mp4
+            log_*.txt
+          retention-days: 5
+
+  join:
+    needs: chunk
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { path: parts, pattern: 'c_*', merge-multiple: true }
+      - name: join
+        run: |
+          sudo apt-get install -y -qq ffmpeg > /dev/null
+          ls parts
+          for f in $(ls parts/c_*.mp4 | sort); do echo "file '$PWD/$f'" >> list.txt; done
+          ffmpeg -v error -y -f concat -safe 0 -i list.txt -c copy film.mp4
+          ffprobe -v error -show_entries format=duration -of csv=p=0 film.mp4
+          cat parts/log_*.txt | grep -E "frame [0-9]+ " | sort -t' ' -k3 -n | tail -5 || true
+      - uses: actions/upload-artifact@v4
+        with:
+          name: film
+          path: |
+            film.mp4
+            parts/log_*.txt
+          retention-days: 7
