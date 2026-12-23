@@ -1,0 +1,53 @@
+name: slices
+on:
+  workflow_dispatch:
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.m.outputs.matrix }}
+    steps:
+      - uses: actions/checkout@v4
+      - id: m
+        run: echo "matrix=$(cat kit/jobs.json)" >> "$GITHUB_OUTPUT"
+
+  slice:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 340
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.14'
+      - name: tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb libgl1 libgl1-mesa-dri libegl1 libglu1-mesa ffmpeg > /dev/null
+          pip install -q skia-python==144.1 uharfbuzz glfw PyOpenGL numpy scipy opencv-python-headless numba scikit-image
+      - name: unpack
+        env:
+          K: ${{ secrets.PACK_KEY }}
+        run: |
+          mkdir w && openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:K -in kit/p.bin | tar -xz -C w
+      - name: draw
+        run: |
+          cd w
+          export LIBGL_ALWAYS_SOFTWARE=1
+          xvfb-run -a -s "-screen 0 1280x1024x24" python engine.py films/${{ matrix.f }} render ${{ matrix.a }} ${{ matrix.b }} 2>&1 | tail -n 40
+          ls films/${{ matrix.f }}/chunks
+      - name: seal
+        env:
+          K: ${{ secrets.PACK_KEY }}
+        run: |
+          cd w && tar -cz films/${{ matrix.f }}/chunks/c*.mp4 | openssl enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -pass env:K -out "../s_${{ strategy.job-index }}.bin"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: s_${{ strategy.job-index }}
+          path: s_${{ strategy.job-index }}.bin
+          retention-days: 5
