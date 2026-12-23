@@ -37,7 +37,7 @@ jobs:
           mkdir w && openssl enc -d -aes-256-cbc -pbkdf2 -iter 200000 -pass env:K -in kit/p.bin | tar -xz -C w
       - name: draw
         run: |
-          cd w
+          set -o pipefail; cd w
           export LIBGL_ALWAYS_SOFTWARE=1
           xvfb-run -a -s "-screen 0 1280x1024x24" python engine.py films/${{ matrix.f }} render ${{ matrix.a }} ${{ matrix.b }} 2>&1 | tail -n 40
           ls films/${{ matrix.f }}/chunks
