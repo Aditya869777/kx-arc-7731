@@ -1,6 +1,8 @@
 name: slices
 on:
   workflow_dispatch:
+  push:
+    paths: ['kit/jobs.json', 'kit/p.bin']
 
 jobs:
   plan:
